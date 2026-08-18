@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   title: "Lumina Lock - Premium Flashlight",
   description: "Turn ON for free. Turn OFF with Premium.",
   manifest: "/manifest.json",
+  icons: {
+    icon: ["/icon-192.png", "/icon-512.png"],
+    apple: "/icon-192.png",
+  },
   appleWebApp: { capable: true, title: "Lumina Lock", statusBarStyle: "black-translucent" },
 };
 

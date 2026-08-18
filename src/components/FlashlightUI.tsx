@@ -1,10 +1,11 @@
 "use client";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Zap, ShieldCheck, Lock } from "lucide-react";
+import { Zap, ShieldCheck, Lock, Maximize } from "lucide-react";
 import { useFlashlightStore } from "@/store/useFlashlightStore";
 import GlassCard from "./GlassCard";
 import PremiumPaywall from "./PremiumPaywall";
+import DeviceLockOverlay from "./DeviceLockOverlay";
 
 const GlowingFlash = ({ active }: { active: boolean }) => (
   <div className="relative">
@@ -24,12 +25,45 @@ const GlowingFlash = ({ active }: { active: boolean }) => (
   </div>
 );
 
+function formatRemaining(ms: number): string {
+  if (ms <= 0) return "expired";
+  const totalMin = Math.ceil(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h >= 24) return `${Math.round(h)}h left`;
+  if (h > 0) return `${h}h ${m}m left`;
+  return `${m}m left`;
+}
+
 export default function FlashlightUI() {
-  const { isOn, turnOn, attemptTurnOff, paywallOpen, premium, checkPremiumValidity } = useFlashlightStore();
+  const { isOn, turnOn, attemptTurnOff, premium, isFullscreen, paywallOpen } = useFlashlightStore();
+  const checkPremiumValidity = useFlashlightStore((s) => s.checkPremiumValidity);
+  const setFullscreen = useFlashlightStore((s) => s.setFullscreen);
+
   const [mounted, setMounted] = useState(false);
+  const [, setTick] = useState(0);
+
   useEffect(() => setMounted(true), []);
 
-  const isPremiumValid = checkPremiumValidity();
+  // Re-render periodically so the plan countdown + expiry lock stay accurate
+  useEffect(() => {
+    const i = setInterval(() => setTick((t) => t + 1), 30000);
+    return () => clearInterval(i);
+  }, []);
+
+  const isPremiumValid = mounted ? checkPremiumValidity() : false;
+  const remainingMs = premium.expiresAt ? Math.max(0, premium.expiresAt - Date.now()) : 0;
+
+  const enterFullscreen = async () => {
+    try {
+      if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      setFullscreen(true);
+    } catch {
+      setFullscreen(false);
+    }
+  };
 
   if (!mounted) return <div className="h-screen bg-[#030303]" />;
 
@@ -44,6 +78,9 @@ export default function FlashlightUI() {
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-400/30 text-amber-400 text-xs font-extrabold backdrop-blur-md shadow-[0_0_15px_rgba(245,158,11,0.2)] uppercase tracking-wider">
             <ShieldCheck size={14} />
             Premium
+            <span className="normal-case tracking-normal text-amber-300/80">
+              {formatRemaining(remainingMs)}
+            </span>
           </div>
         ) : (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-white/30 text-xs font-extrabold backdrop-blur-md uppercase tracking-wider">
@@ -116,6 +153,22 @@ export default function FlashlightUI() {
           Immersive PWA Experience
         </motion.footer>
       </section>
+
+      {/* Fullscreen hint (only when not fullscreen and paywall closed) */}
+      {!isFullscreen && !paywallOpen && mounted && (
+        <motion.button
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          onClick={enterFullscreen}
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.04] border border-white/10 text-white/40 text-xs font-semibold tracking-wide hover:text-white/70 hover:border-white/25 transition-colors backdrop-blur-md"
+        >
+          <Maximize size={14} />
+          Tap for fullscreen
+        </motion.button>
+      )}
+
+      {/* Full-screen phone lock while the light is ON */}
+      <DeviceLockOverlay />
 
       <PremiumPaywall />
     </main>
